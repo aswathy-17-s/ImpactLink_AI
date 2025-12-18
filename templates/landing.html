@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ImpactLink AI - Connecting ideas</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="landing-container">
+        <header class="navbar">
+            <div class="logo">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="ImpactLink AI"> 
+                <span>ImpactLink AI</span>
+            </div>
+            <nav>
+                <a href="/login" class="btn btn-login-nav">Login</a>
+            </nav>
+        </header>
+
+        <main class="hero-section">
+            <h1 class="main-title">ImpactLink AI</h1>
+            <p class="subtitle">Connecting students, ideas, and eco-friendly exchanges through intelligent technology</p>
+            <div class="cta-buttons">
+                <a href="/register" class="btn btn-primary">Get Started →</a>
+                <a href="/login" class="btn btn-secondary">Login</a>
+            </div>
+            
+            <div class="features-grid">
+                <div class="feature-card">
+                    <img src="{{ url_for('static', filename='icon_exchange.png') }}" alt="Exchange Icon">
+                    Eco Exchanges
+                </div>
+                <div class="feature-card">
+                    <img src="{{ url_for('static', filename='icon_mentor.png') }}" alt="Mentor Icon">
+                    AI Mentor
+                </div>
+                <div class="feature-card">
+                    <img src="{{ url_for('static', filename='icon_community.png') }}" alt="Community Icon">
+                    Community
+                </div>
+                <div class="feature-card">
+                    <img src="{{ url_for('static', filename='icon_leaderboard.png') }}" alt="Leaderboard Icon">
+                    Leaderboard
+                </div>
+            </div>
+        </main>
+    </div>
+</body>
+</html>

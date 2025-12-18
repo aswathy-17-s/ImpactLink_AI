@@ -1,0 +1,6 @@
+node_modules
+*.safetensors
+*.pt
+*.pth
+*.bin
+ai_models/

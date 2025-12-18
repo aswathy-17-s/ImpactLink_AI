@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - ImpactLink AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="auth-wrapper">
+        <div class="auth-card">
+            <div class="logo-header">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="ImpactLink AI" class="auth-logo"> 
+                <h2 id="auth-title">Join ImpactLink AI</h2>
+                <p id="auth-subtitle">Create your account</p>
+            </div>
+
+            <div id="register-container">
+                <form id="register-form">
+                    <div class="input-group">
+                        <input type="text" id="reg-name" placeholder="Full Name" required>
+                    </div>
+                    <div class="input-group">
+                        <input type="email" id="reg-email" placeholder="your.email@example.com" required>
+                    </div>
+                    <div class="input-group">
+                        <input type="password" id="reg-password" placeholder="Password" required>
+                    </div>
+                    <div class="input-group">
+                        <input type="password" id="reg-confirm-password" placeholder="Confirm Password" required>
+                    </div>
+
+                    <div class="role-selector">
+                        <label>Register as</label>
+                        <div class="role-buttons" id="register-role-buttons">
+                            <button type="button" class="role-btn active" data-role="Student">Student</button>
+                            <button type="button" class="role-btn" data-role="Admin">Admin</button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-create-account">Create Account</button>
+                </form>
+                
+                <p class="auth-footer">
+                    Already have an account? <a href="/login">Sign in</a>
+                </p>
+                <p class="auth-disclaimer">🌍 Building a sustainable future together</p>
+            </div>
+            
+            <div id="otp-container" class="hidden">
+                <h2 class="otp-heading">Verify Your Email</h2>
+                <p class="otp-instructions">A 6-digit verification code has been sent to <strong id="otp-email-display"></strong>. Please enter the code below to complete registration.</p>
+                
+                <form id="otp-form" class="otp-input-form">
+                    <input type="text" id="otp-code" placeholder="Enter Code" maxlength="6" pattern="\d{6}" inputmode="numeric" required>
+                    <button type="submit" class="btn btn-primary">Verify Account</button>
+                </form>
+
+                <p class="resend-text">Didn't receive the code?</p>
+                <button id="resend-otp-btn" class="btn btn-secondary">Resend Code</button>
+            </div>
+
+            <div id="message-area" class="message"></div>
+        </div>
+    </div>
+    <script src="{{ url_for('static', filename='auth.js') }}"></script>
+</body>
+</html>
