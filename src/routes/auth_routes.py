@@ -1,9 +1,8 @@
-from flask import Blueprint, request, jsonify, url_for, current_app
+#auth_routes.py
+from flask import Blueprint, request, jsonify, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_mail import Message
-from itsdangerous import URLSafeTimedSerializer
-import jwt
-import datetime
+import jwt, datetime, random, functools
 from src.database.db import get_db
 from src.extension import mail
 from flask_cors import cross_origin
@@ -13,12 +12,8 @@ import functools
 auth_bp = Blueprint('auth_bp', __name__)
 
 SECRET_KEY = "impactlink_secret_key"
-MAIL_SECRET = "impactlink_mail_secret"
-serializer = URLSafeTimedSerializer(MAIL_SECRET)
 
-# --- UTILITY: Generate 6-digit OTP ---
 def generate_otp():
-    """Generates a random 6-digit number."""
     return str(random.randint(100000, 999999))
 
 # --- UTILITY: JWT ROLE CHECK DECORATOR ---
@@ -49,185 +44,169 @@ def role_required(allowed_roles):
         return decorated_function
     return decorator
 
-# ------------------ REGISTER ------------------
-@auth_bp.route('/api/register', methods=['POST'])
-@cross_origin()
-def register_user():
+# ---------------- REGISTER ----------------
+@auth_bp.route('/register', methods=['POST'])
+@cross_origin(supports_credentials=True)
+def register():
     db = get_db()
-    data = request.get_json()
-    name = data.get('name')
-    email = data.get('email')
-    password = data.get('password')
-    role = data.get('role', 'Student') 
-    
-    if role not in ['Student', 'EcoMentor', 'Admin']:
-        return jsonify({'error': 'Invalid role specified'}), 400
+    data = request.json
 
-    # Check for existing *verified* user
-    if db.users.find_one({'email': email, 'verified': True}):
+    if db.users.find_one({'email': data['email'], 'verified': True}):
         return jsonify({'error': 'User already exists'}), 400
 
-    hashed_pw = generate_password_hash(password)
-    
-    otp_code = generate_otp()
-    otp_expiry = datetime.datetime.utcnow() + datetime.timedelta(minutes=15)
+    otp = generate_otp()
+    expiry = datetime.datetime.utcnow() + datetime.timedelta(minutes=15)
 
-    # Insert or update the user record
     db.users.update_one(
-        {'email': email},
+        {'email': data['email']},
         {'$set': {
-            'name': name,
-            'email': email,
-            'password': hashed_pw,
-            'role': role,
+            'name': data['name'],
+            'email': data['email'],
+            'password': generate_password_hash(data['password']),
+            'role':data['role'].capitalize(),
             'verified': False,
-            'otp_code': otp_code,             
-            'otp_expiry': otp_expiry          
+            'otp_code': otp,
+            'otp_expiry': expiry
         }},
         upsert=True
     )
 
-    # --- Send Verification Code (OTP) Email ---
-    msg_verify = Message(
-        subject="ImpactLink AI - Your Verification Code",
+    msg = Message(
+        "ImpactLink OTP Verification",
         sender=current_app.config['MAIL_DEFAULT_SENDER'],
-        recipients=[email]
+        recipients=[data['email']]
     )
-    msg_verify.body = (
-        f"Hi {name},\n\n"
-        f"Thank you for registering! Your role is: **{role}**. "
-        f"Please use the following 6-digit code on the verification page to activate your account:\n\n"
-        f"Verification Code: {otp_code}\n\n"
-        f"This code expires in 15 minutes.\n\n"
-        f"Best,\nEcoMentor Team 🌿"
-    )
-    # ⚠️ Check: If this line fails, your mail configuration is wrong.
-    mail.send(msg_verify)
-    
-    return jsonify({
-        'message': '✅ Registered! Check your email for the 6-digit verification code.',
-        'email': email 
-    }), 201
+    msg.body = f"Your OTP is {otp}"
+    mail.send(msg)
+
+    return jsonify({'message': 'OTP sent'}), 201
 
 
-# ------------------ VERIFY ACCOUNT WITH OTP ------------------
-@auth_bp.route('/api/verify_otp', methods=['POST'])
-@cross_origin()
+# ---------------- VERIFY OTP ----------------
+@auth_bp.route('/verify_otp', methods=['POST'])
+@cross_origin(supports_credentials=True)
 def verify_otp():
     db = get_db()
-    data = request.get_json()
-    email = data.get('email')
-    otp_code = data.get('otp_code')
-
-    user = db.users.find_one({'email': email})
+    data = request.json
+    user = db.users.find_one({'email': data['email']})
 
     if not user:
         return jsonify({'error': 'User not found'}), 404
-    
-    if user.get('verified'):
-        return jsonify({'message': 'Account already verified'}), 200
 
-    if 'otp_expiry' not in user or user['otp_expiry'] < datetime.datetime.utcnow():
-        db.users.update_one({'email': email}, {'$unset': {'otp_code': "", 'otp_expiry': ""}})
-        return jsonify({'error': 'Verification code has expired. Please re-register or use resend option.'}), 400
+    if user['otp_code'] != data['otp_code']:
+        return jsonify({'error': 'Invalid OTP'}), 400
 
-    if user.get('otp_code') == otp_code:
-        db.users.update_one(
-            {'email': email}, 
-            {'$set': {'verified': True}, '$unset': {'otp_code': "", 'otp_expiry': ""}}
-        )
-        return jsonify({'message': '✅ Email verified successfully! You can now log in.'}), 200
-    else:
-        return jsonify({'error': 'Invalid verification code'}), 400
-
-
-# ------------------ LOGIN ------------------
-@auth_bp.route('/api/login', methods=['POST'])
-@cross_origin()
-def login_user():
-    db = get_db()
-    data = request.get_json()
-    email = data.get('email')
-    password = data.get('password')
-
-    user = db.users.find_one({'email': email})
-    if not user or not check_password_hash(user['password'], password):
-        return jsonify({'error': 'Invalid credentials'}), 401
-
-    if not user.get('verified'):
-        return jsonify({'error': 'Please verify your email before logging in'}), 403
-
-    token = jwt.encode(
-        {
-            'email': email,
-            'role': user.get('role', 'Student'),
-            'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=2)
-        },
-        SECRET_KEY,
-        algorithm='HS256'
-    )
-
-    return jsonify({
-        'message': f'✅ Login successful. Welcome back, {user["name"]}!',
-        'token': token,
-        'role': user.get('role', 'Student') 
-    })
-
-
-# ------------------ RESEND VERIFICATION ------------------
-@auth_bp.route('/api/resend_verification', methods=['POST'])
-@cross_origin()
-def resend_verification():
-    db = get_db()
-    data = request.get_json()
-    email = data.get('email')
-
-    if not email:
-        return jsonify({'error': 'Email is required'}), 400
-
-    user = db.users.find_one({'email': email})
-    
-    if not user:
-        return jsonify({'error': 'User not found. Check the email or register.'}), 404
-    
-    if user.get('verified'):
-        return jsonify({'message': 'User is already verified. Please log in.'}), 200
-
-    # Generate new OTP and update user record
-    otp_code = generate_otp()
-    otp_expiry = datetime.datetime.utcnow() + datetime.timedelta(minutes=15)
+    if user['otp_expiry'] < datetime.datetime.utcnow():
+        return jsonify({'error': 'OTP expired'}), 400
 
     db.users.update_one(
-        {'email': email},
-        {'$set': {'otp_code': otp_code, 'otp_expiry': otp_expiry}}
+        {'email': data['email']},
+        {'$set': {'verified': True}, '$unset': {'otp_code': "", 'otp_expiry': ""}}
     )
 
-    # Send new verification email
-    msg_verify = Message(
-        subject="ImpactLink AI - New Verification Code",
-        sender=current_app.config['MAIL_DEFAULT_SENDER'],
-        recipients=[email]
+    return jsonify({'message': 'Verified successfully'})
+
+
+# ---------------- LOGIN ----------------
+@auth_bp.route('/login', methods=['POST'])
+@cross_origin(supports_credentials=True)
+def login():
+    db = get_db()
+    data = request.json
+    user = db.users.find_one({'email': data['email']})
+
+    if not user or not check_password_hash(user['password'], data['password']):
+        return jsonify({'error': 'Invalid credentials'}), 401
+
+    if not user['verified']:
+        return jsonify({'error': 'Verify email first'}), 403
+
+    token = jwt.encode({
+        'email': user['email'],
+        'role': user['role'],
+        'user_id': str(user['_id']),
+        'name': user.get('name'),
+        'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=2)
+    }, SECRET_KEY, algorithm='HS256')
+
+    return jsonify({
+        'token': token,
+        'role': user['role'],
+        'user_id': str(user['_id']),
+        'name': user.get('name')
+    })
+# ---------------- PROTECTED ROUTES ----------------
+
+@auth_bp.route('/admin-only', methods=['GET'])
+@role_required(['Admin'])
+def admin_only():
+    return jsonify({'message': 'Welcome Admin'})
+
+
+@auth_bp.route('/student-only', methods=['GET'])
+@role_required(['Student'])
+def student_only():
+    return jsonify({'message': 'Welcome Student'})
+# --- FORGOT PASSWORD ---
+@auth_bp.route('/forgot-password', methods=['POST'])
+def forgot_password():
+    db = get_db()
+    data = request.json
+    email = data.get('email')
+    user = db.users.find_one({'email': email})
+
+    if user:
+        otp = generate_otp()
+        expiry = datetime.datetime.utcnow() + datetime.timedelta(minutes=10)
+        db.users.update_one({'email': email}, {'$set': {'otp_code': otp, 'otp_expiry': expiry}})
+        
+        # Send email with OTP
+        msg = Message("Password Reset Code", sender="noreply@impactlink.ai", recipients=[email])
+        msg.body = f"Your password reset code is: {otp}"
+        mail.send(msg)
+
+    return jsonify({'message': 'If the email exists, a code has been sent.'}), 200
+
+# --- RESET PASSWORD ---
+@auth_bp.route('/reset-password', methods=['POST'])
+@cross_origin(origin='localhost', headers=['Content-Type', 'Authorization']) 
+def reset_password():
+    db = get_db()
+    data = request.json
+    user = db.users.find_one({'email': data['email'], 'otp_code': data['otp']})
+
+    if not user or user['otp_expiry'] < datetime.datetime.utcnow():
+        return jsonify({'error': 'Invalid or expired code'}), 400
+
+    new_hashed_password = generate_password_hash(data['new_password'])
+    db.users.update_one(
+        {'email': data['email']},
+        {'$set': {'password': new_hashed_password}, '$unset': {'otp_code': "", 'otp_expiry': ""}}
     )
-    msg_verify.body = (
-        f"Hi {user.get('name', 'User')},\n\n"
-        f"You requested a new verification code. Please use this 6-digit code:\n\n"
-        f"Verification Code: {otp_code}\n\n"
-        f"This code expires in 15 minutes.\n\n"
-        f"Best,\n"
-        f"EcoMentor Team 🌿"
-    )
-    mail.send(msg_verify)
+    return jsonify({'message': 'Password updated successfully'}), 200
+# auth_routes.py
+
+# This handles Registration OTP
+@auth_bp.route('/verify_otp', methods=['POST'])
+@cross_origin()
+def verify_registration_otp():
+    # ... your existing logic for registration ...
+    return jsonify({'message': 'Verified successfully'})
+
+# This handles Password Reset OTP (This is likely what was missing/mismatched)
+@auth_bp.route('/verify-otp-reset', methods=['POST'])
+@cross_origin()
+def verify_reset_otp():
+    db = get_db()
+    data = request.json
+    # Logic to check OTP without marking user as "verified: True" yet
+    user = db.users.find_one({'email': data['email'], 'otp_code': data['otp_code']})
     
-    return jsonify({'message': '✅ A new verification code has been sent. Check your inbox.'}), 200
-
-
-# ------------------ PROTECTED ROUTES (DASHBOARD EXAMPLES) ------------------
-@auth_bp.route('/api/dashboard_access', methods=['GET'])
-@role_required(allowed_roles=['Student', 'EcoMentor', 'Admin'])
-def check_dashboard_access():
-    return jsonify({'message': 'Access granted', 'data': 'Dashboard content placeholder'}), 200
-    
-@auth_bp.route('/api/admin_data', methods=['GET'])
-@role_required(allowed_roles=['Admin'])
-def get_admin_data():
-    return jsonify({'message': 'Admin access granted', 'admin_stats': 'Total Users: 500, Pending Verifications: 10'}), 200
+    if not user or user.get('otp_expiry') < datetime.datetime.utcnow():
+        return jsonify({'error': 'Invalid or expired code'}), 400
+        
+    return jsonify({'message': 'OTP verified, proceed to reset'}), 200
+@auth_bp.route('/logout', methods=['POST'])
+@cross_origin()
+def logout():
+    return jsonify({'message': 'Logged out'}), 200

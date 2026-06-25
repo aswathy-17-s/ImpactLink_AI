@@ -1,8 +1,16 @@
-from pymongo import MongoClient
+from pymongo import MongoClient 
+import os
+from dotenv import load_dotenv
 
-uri = "mongodb+srv://impactlink_admin:IMPACTLINKAIADMIN17@impactlinkcluster.92wt6av.mongodb.net/?retryWrites=true&w=majority&tls=true&tlsAllowInvalidCertificates=true"
-client = MongoClient(uri, serverSelectionTimeoutMS=30000)
-db = client["ImpactLinkAI"]
+# Load environment variables
+load_dotenv()
 
-def get_db():
-    return db
+MONGO_URI = os.getenv("MONGO_URI")
+
+if not MONGO_URI:
+    raise RuntimeError("❌ MONGO_URI not found in environment variables")
+
+client = MongoClient(MONGO_URI)
+db = client["ImpactLinkAI"] 
+def get_db(): 
+    return db #this is db.py

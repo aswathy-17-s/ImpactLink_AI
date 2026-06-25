@@ -2,3 +2,13 @@ flask
 flask-cors
 requests
 gunicorn
+flask-socketio
+flask-pymongo
+python-socketio
+python-engineio
+google-generativeai
+cryptography
+better-profanity
+python-dotenv
+eventlet
+

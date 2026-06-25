@@ -4,3 +4,6 @@ node_modules
 *.pth
 *.bin
 ai_models/
+*.env
+venv/
+__pycache__/

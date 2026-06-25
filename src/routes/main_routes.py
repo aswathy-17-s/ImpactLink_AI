@@ -12,4 +12,8 @@ def test_db():
         "collections": collections
     })
 
+@main_bp.route("/health", methods=["GET"])
+def index():
+    return jsonify({"status": "ok", "message": "ImpactLink backend is running"}), 200
+
 
